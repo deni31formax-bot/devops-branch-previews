@@ -1,34 +1,35 @@
-# Вариант 4. Временные окружения Git-веток
+# Вариант 4. Тестовые окружения для веток Git
 
-Для Ubuntu нужны Bash, Git, Docker Engine, curl, flock и доступ к Docker через сокет или sudo. Используйте доверенный учебный репозиторий. При автономной работе заранее загрузите образ python:3.12-slim.
+Ветка main содержит Catalog v1, feature/catalog — Catalog v2.
 
-## Запуск из каталога с файлом variant4.bundle
+## Запуск
 
-    git clone -b main variant4.bundle variant4
+Нужны Bash, Git, Docker Engine, curl, flock и доступ к Docker. Для работы без сети заранее загрузите образ python:3.12-slim и замените URL в git clone на путь к variant4.bundle.
+
+    git clone -b main https://github.com/deni31formax-bot/devops-branch-previews.git variant4
     cd variant4
     sudo -v
     ./demo.sh
 
-Демонстрация создаёт main и feature/catalog, проверяет разные ответы, повторяет запуск main, проверяет отказ для missing (код 3), удаляет main и сравнивает ID, адрес и страницу оставшегося сервиса. При успехе последняя строка начинается с PASS: main removed. Выполняйте в отдельной учебной ВМ без других экземпляров этого проекта.
+Если Docker доступен без sudo, пропустите sudo -v. Ожидаются четыре строки PASS. Ошибка для ветки missing с кодом 3 предусмотрена тестом. В конце остаётся feature/catalog.
 
-## Управление вручную
+## Проверка вручную
 
     ./preview.sh up main
     ./preview.sh up feature/catalog
+    ./preview.sh up main
+    ./preview.sh up missing; echo $?
     ./preview.sh show main
     ./preview.sh show feature/catalog
     ./preview.sh down main
     ./preview.sh show feature/catalog
-    ./preview.sh down feature/catalog
 
-Откройте http://127.0.0.1:ПОРТ/ внутри Ubuntu. Порт указан в выводе show. Последняя команда удаляет оставшийся контейнер. Образы сохраняются для повторной сборки.
+Откройте http://127.0.0.1:ПОРТ/ на машине с Docker. Порт указан в выводе show. При повторном up с тем же коммитом ID и порт сохраняются. После удаления main проверьте, что второй контейнер по-прежнему отдаёт Catalog v2. Для завершения выполните ./preview.sh down feature/catalog.
 
 ## Схема
 
-    имя ветки → локальная ветка или origin → SHA → git archive
-        → docker build → контейнер → 127.0.0.1:свободный порт → curl
+    ветка → git rev-parse → SHA → git archive → docker build
+          → docker run → 127.0.0.1:свободный порт → curl
     down → имя по хешу ветки → проверка метки → docker rm -f
 
-В сборку попадают Dockerfile и index.html из коммита. Для новой версии измените страницу в выбранной ветке, сделайте коммит и повторите up. Приоритет у локальной ветки. Для обновления origin используйте git fetch origin. Файл bundle хранит фиксированный снимок.
-
-Имя содержит 12 знаков SHA-256 имени ветки. Метка защищает от удаления при совпадении имён. flock сериализует операции одной ветки в рабочей копии. Docker выбирает порт при запуске. Совпадающий SHA сохраняет контейнер. При новом SHA замена происходит после сборки, порт может поменяться. При отказе HTTP новый контейнер удаляется, автоматического отката нет. Это стенд для тестирования, возможен краткий перерыв при замене.
+Сначала ищется локальная ветка, затем origin. Для обновления удалённых ссылок выполните git fetch origin. В сборку входят Dockerfile и index.html из коммита. При смене SHA контейнер заменяется после сборки, порт может измениться. Запускайте одну копию проекта на одном Docker-демоне.
